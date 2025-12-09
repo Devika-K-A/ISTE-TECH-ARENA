@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Pirate Treasure Hunt – Human vs AI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- LEFT: COMMENT FEED -->
+  <aside id="leftPanel">
+    <h2>💬 Battle Log</h2>
+    <div id="commentFeed"></div>
+  </aside>
+
+  <!-- CENTER: GAME / SCREENS -->
+  <main id="centerPanel">
+
+    <!-- ⭐ START SCREEN (Name + Mode + Difficulty + Rules + Leaderboard) -->
+    <section id="menu-screen" class="screen active">
+      <h1 class="title">🏴‍☠️ Pirate Treasure Hunt</h1>
+      <p class="subtitle">Humans vs 🤖 Captain Bloodbyte</p>
+
+      <div class="panel parchment">
+        <div class="field">
+          <label for="player1Name">Player 1 (Arrow Keys)</label>
+          <input type="text" id="player1Name" placeholder="e.g. Dev the Dreaded">
+        </div>
+
+        <div class="field">
+          <label for="modeSelect">Mode</label>
+          <select id="modeSelect">
+            <option value="solo">1 Player vs AI</option>
+            <option value="duo">2 Players vs AI</option>
+          </select>
+        </div>
+
+        <div class="field hidden" id="p2Input">
+          <label for="player2Name">Player 2 (WASD)</label>
+          <input type="text" id="player2Name" placeholder="e.g. Ghost Pirate">
+        </div>
+
+        <div class="field">
+          <label for="difficultySelect">Difficulty</label>
+          <select id="difficultySelect">
+            <option value="easy">🟢 Easy Waters</option>
+            <option value="medium" selected>🟠 Medium Seas</option>
+            <option value="hard">🔴 Rough Storm</option>
+            <option value="insane">💀 Cursed Ocean</option>
+          </select>
+        </div>
+
+        <h3 style="margin-top:10px;">📜 Pirate Code</h3>
+        <ul class="rules">
+          <li>⏱ 60 seconds to collect more treasure than the AI.</li>
+          <li>🏴‍☠️ P1: Arrow Keys • P2 (optional): WASD.</li>
+          <li>💰 Gold chests = +1 point.</li>
+          <li>🪤 Fake chests punish the AI.</li>
+          <li>❄️ Freeze, 🍷 Speed Rum, 💣 Trap power-ups appear randomly.</li>
+          <li>🏆 Winner = highest score or last one alive.</li>
+        </ul>
+        
+      
+        <div id="startLeaderboard"></div>
+
+        <button id="btnStart" class="btn primary">⚓ Begin The Hunt</button>
+        <button id="btnResetLeaderboard" class="btn ghost">🧹 Reset Leaderboard</button>
+        <button id="btnOpenLeaderboard" class="btn ghost">📜 View Leaderboard</button>
+        <button id="btnOpenLeaderboard" class="btn primary" style="margin-top:8px;">
+</button>
+
+      </div>
+    </section>
+
+    <!-- ⭐ GAME SCREEN -->
+    <section id="game-screen" class="screen">
+      <header class="hud">
+        <div class="hud-col">
+          <div class="label">Player 1</div>
+          <div id="hudP1Name" class="name"></div>
+          <div id="hudP1Score" class="score">0</div>
+        </div>
+
+        <div class="hud-col center">
+          <div class="label">Time</div>
+          <div id="hudTimer" class="timer">60</div>
+          <div id="hudDiff" class="diff"></div>
+        </div>
+
+        <div class="hud-col right">
+          <div id="hudP2Block" class="p2block hidden">
+            <div class="label">Player 2</div>
+            <div id="hudP2Name" class="name"></div>
+            <div id="hudP2Score" class="score">0</div>
+          </div>
+          <div class="label">AI</div>
+          <div class="name">Captain Bloodbyte</div>
+          <div id="hudAiScore" class="score">0</div>
+        </div>
+      </header>
+
+      <div id="gameBoard"></div>
+    </section>
+
+    <!-- ⭐ END SCREEN -->
+    <section id="end-screen" class="screen">
+      <div class="panel parchment">
+        <h2 id="endTitle">Game Over</h2>
+        <p id="endSummary"></p>
+
+        <h3>🏆 Leaderboard</h3>
+        <div id="fullLeaderboard"></div>
+
+        <button id="btnRestart" class="btn primary">Play Again </button>
+        <button id="btnMenu" class="btn ghost">Main Menu </button>
+      </div>
+    </section>
+    <section id="leaderboard-screen" class="screen">
+  <div class="panel parchment" style="text-align:center; width:420px;">
+    <h2>🏆 Leaderboard</h2>
+    <div id="savedLeaderboard" style="margin-top:10px; text-align:left; max-height:220px; overflow-y:auto;"></div>
+    <button id="btnBackFromLeaderboard" class="btn ghost" style="margin-top:14px;"> Back</button>
+  </div>
+</section>
+<!-- 📍 LEADERBOARD SCREEN -->
+<section id="leaderboard-screen" class="screen">
+  <div class="panel parchment" style="width:420px;text-align:center;">
+    <h2>🏆 Leaderboard</h2>
+
+    <div id="fullLeaderboard" style="
+      max-height:220px;
+      overflow-y:auto;
+      margin-top:10px;
+      background:rgba(0,0,0,0.1);
+      padding:10px;
+      border-radius:8px;">
+      <!-- scores will load here -->
+    </div>
+
+    <button id="btnBackFromLeaderboard" class="btn ghost" style="margin-top:16px;"> Back</button>
+  </div>
+</section>
+
+
+  </main>
+
+  <!-- RIGHT: LIVE LEADERBOARD (RACE BARS) -->
+  <aside id="rightPanel">
+    <h2>🏆 Live Race</h2>
+    <div id="leaderBars"></div>
+  </aside>
+
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
+ 

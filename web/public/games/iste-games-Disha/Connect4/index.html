@@ -1,0 +1,557 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Connect Four vs AI</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <style>
+   html, body {
+  margin: 0;
+  background: #0b0f19;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  color: #fff;
+}
+
+
+    .layout {
+  display: flex;
+  gap: 25px;
+  align-items: center;
+}
+
+
+    /* Game window */
+    .canvas-wrap {
+      padding: 8px;
+      border-radius: 20px;
+      background: rgba(15, 23, 42, 0.06);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
+    }
+
+    #game {
+      width: 490px;
+      height: 420px;
+      border-radius: 16px;
+      background: radial-gradient(circle at top, #0f172a, #020617 70%);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.65);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 200px;
+      padding-top: 4px;
+    }
+
+    .panel {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  padding: 12px 16px;
+  border: 1px solid rgba(255,255,255,0.15);
+  backdrop-filter: blur(6px);
+  font-size: 14px;
+  color: #e2e8f0;
+  width: 220px;
+}
+
+
+    .panel-title {
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .score-line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+
+    .status {
+      margin-top: 6px;
+      font-weight: 500;
+      color: #0369a1;
+      min-height: 20px;
+    }
+
+    button {
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: none;
+  background: #0ea5e9;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 0 14px rgba(14,165,233,0.5);
+  transition: 0.18s;
+}
+
+button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 22px rgba(14,165,233,0.9);
+}
+
+button:active {
+  transform: scale(0.95);
+}
+
+
+    .small {
+      font-size: 12px;
+      color: #6b7280;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="layout">
+    <!-- GAME WINDOW -->
+    <div class="canvas-wrap">
+      <canvas id="game" width="490" height="420"></canvas>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+      <div class="panel">
+        <div class="panel-title">Scoreboard</div>
+        <div class="score-line">
+          <span>You (Red)</span><span id="humanWins">0</span>
+        </div>
+        <div class="score-line">
+          <span>AI (Yellow)</span><span id="aiWins">0</span>
+        </div>
+        <div class="score-line">
+          <span>Draws</span><span id="draws">0</span>
+        </div>
+        <div class="status" id="statusText"></div>
+      </div>
+
+      <div class="panel">
+        <button id="restartBtn">Restart Game</button>
+        <div class="small" style="margin-top:8px;">
+          How to play:<br/>
+          • Click a column to drop your disc.<br/>
+          • Get 4 in a row to win.<br/>
+          • The AI also tries to win and to block you.<br/>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+
+      const COLS = 7;
+      const ROWS = 6;
+      const CELL = 70; // pixels
+      const H_MARGIN = (canvas.width - COLS * CELL) / 2; // center board
+      const V_MARGIN = (canvas.height - ROWS * CELL) / 2;
+
+      const HUMAN = 1;
+      const AI = 2;
+      const EMPTY = 0;
+
+      const humanWinsEl = document.getElementById("humanWins");
+      const aiWinsEl = document.getElementById("aiWins");
+      const drawsEl = document.getElementById("draws");
+      const statusText = document.getElementById("statusText");
+      const restartBtn = document.getElementById("restartBtn");
+
+      let board;
+      let currentPlayer;
+      let gameOver = false;
+
+      let humanWins = 0;
+      let aiWins = 0;
+      let draws = 0;
+
+      // ---- Initialization ----
+      function initGame() {
+        board = Array.from({ length: ROWS }, () =>
+          Array(COLS).fill(EMPTY)
+        );
+        currentPlayer = HUMAN;
+        gameOver = false;
+        statusText.textContent = "Your turn (Red)";
+        drawBoard();
+      }
+
+      // ---- Board helpers ----
+      function getValidLocations(b = board) {
+        const valid = [];
+        for (let col = 0; col < COLS; col++) {
+          if (b[0][col] === EMPTY) valid.push(col);
+        }
+        return valid;
+      }
+
+      function makeMove(b, col, piece) {
+        for (let row = ROWS - 1; row >= 0; row--) {
+          if (b[row][col] === EMPTY) {
+            b[row][col] = piece;
+            return row;
+          }
+        }
+        return null; // full column
+      }
+
+      function copyBoard(b) {
+        return b.map(row => row.slice());
+      }
+
+      function winningMove(b, piece) {
+        // horizontal
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS - 3; c++) {
+            if (
+              b[r][c] === piece &&
+              b[r][c + 1] === piece &&
+              b[r][c + 2] === piece &&
+              b[r][c + 3] === piece
+            ) return true;
+          }
+        }
+        // vertical
+        for (let c = 0; c < COLS; c++) {
+          for (let r = 0; r < ROWS - 3; r++) {
+            if (
+              b[r][c] === piece &&
+              b[r + 1][c] === piece &&
+              b[r + 2][c] === piece &&
+              b[r + 3][c] === piece
+            ) return true;
+          }
+        }
+        // positive diagonal
+        for (let r = 3; r < ROWS; r++) {
+          for (let c = 0; c < COLS - 3; c++) {
+            if (
+              b[r][c] === piece &&
+              b[r - 1][c + 1] === piece &&
+              b[r - 2][c + 2] === piece &&
+              b[r - 3][c + 3] === piece
+            ) return true;
+          }
+        }
+        // negative diagonal
+        for (let r = 0; r < ROWS - 3; r++) {
+          for (let c = 0; c < COLS - 3; c++) {
+            if (
+              b[r][c] === piece &&
+              b[r + 1][c + 1] === piece &&
+              b[r + 2][c + 2] === piece &&
+              b[r + 3][c + 3] === piece
+            ) return true;
+          }
+        }
+        return false;
+      }
+
+      function isTerminalNode(b) {
+        return (
+          winningMove(b, HUMAN) ||
+          winningMove(b, AI) ||
+          getValidLocations(b).length === 0
+        );
+      }
+
+      // ---- Evaluation function for AI ----
+      function evaluateWindow(window, piece) {
+        const opp = piece === AI ? HUMAN : AI;
+        let score = 0;
+        const countPiece = window.filter(x => x === piece).length;
+        const countOpp = window.filter(x => x === opp).length;
+        const countEmpty = window.filter(x => x === EMPTY).length;
+
+        if (countPiece === 4) score += 10000;
+        else if (countPiece === 3 && countEmpty === 1) score += 50;
+        else if (countPiece === 2 && countEmpty === 2) score += 8;
+
+        if (countOpp === 3 && countEmpty === 1) score -= 60; // block opponent
+
+        return score;
+      }
+
+      function scorePosition(b, piece) {
+        let score = 0;
+
+        // center column preference
+        const centerCol = Math.floor(COLS / 2);
+        let centerCount = 0;
+        for (let r = 0; r < ROWS; r++) {
+          if (b[r][centerCol] === piece) centerCount++;
+        }
+        score += centerCount * 6;
+
+        // horizontal windows
+        for (let r = 0; r < ROWS; r++) {
+          const rowArray = b[r];
+          for (let c = 0; c < COLS - 3; c++) {
+            const window = rowArray.slice(c, c + 4);
+            score += evaluateWindow(window, piece);
+          }
+        }
+
+        // vertical
+        for (let c = 0; c < COLS; c++) {
+          const colArray = [];
+          for (let r = 0; r < ROWS; r++) colArray.push(b[r][c]);
+          for (let r = 0; r < ROWS - 3; r++) {
+            const window = colArray.slice(r, r + 4);
+            score += evaluateWindow(window, piece);
+          }
+        }
+
+        // positive diagonals
+        for (let r = 3; r < ROWS; r++) {
+          for (let c = 0; c < COLS - 3; c++) {
+            const window = [
+              b[r][c],
+              b[r - 1][c + 1],
+              b[r - 2][c + 2],
+              b[r - 3][c + 3],
+            ];
+            score += evaluateWindow(window, piece);
+          }
+        }
+
+        // negative diagonals
+        for (let r = 0; r < ROWS - 3; r++) {
+          for (let c = 0; c < COLS - 3; c++) {
+            const window = [
+              b[r][c],
+              b[r + 1][c + 1],
+              b[r + 2][c + 2],
+              b[r + 3][c + 3],
+            ];
+            score += evaluateWindow(window, piece);
+          }
+        }
+
+        return score;
+      }
+
+      // ---- Minimax with alpha-beta ----
+      function minimax(b, depth, alpha, beta, maximizingPlayer) {
+        const validLocations = getValidLocations(b);
+        const terminal = isTerminalNode(b);
+
+        if (depth === 0 || terminal) {
+          if (terminal) {
+            if (winningMove(b, AI)) return { col: null, score: 100000000 };
+            else if (winningMove(b, HUMAN)) return { col: null, score: -100000000 };
+            else return { col: null, score: 0 }; // draw
+          } else {
+            return { col: null, score: scorePosition(b, AI) };
+          }
+        }
+
+        if (maximizingPlayer) {
+          let value = -Infinity;
+          let bestCol = validLocations[Math.floor(Math.random() * validLocations.length)];
+          for (const col of validLocations) {
+            const bCopy = copyBoard(b);
+            makeMove(bCopy, col, AI);
+            const newScore = minimax(bCopy, depth - 1, alpha, beta, false).score;
+            if (newScore > value) {
+              value = newScore;
+              bestCol = col;
+            }
+            alpha = Math.max(alpha, value);
+            if (alpha >= beta) break;
+          }
+          return { col: bestCol, score: value };
+        } else {
+          let value = Infinity;
+          let bestCol = validLocations[Math.floor(Math.random() * validLocations.length)];
+          for (const col of validLocations) {
+            const bCopy = copyBoard(b);
+            makeMove(bCopy, col, HUMAN);
+            const newScore = minimax(bCopy, depth - 1, alpha, beta, true).score;
+            if (newScore < value) {
+              value = newScore;
+              bestCol = col;
+            }
+            beta = Math.min(beta, value);
+            if (alpha >= beta) break;
+          }
+          return { col: bestCol, score: value };
+        }
+      }
+
+      function aiMove() {
+        if (gameOver) return;
+
+        const validLocations = getValidLocations(board);
+        if (validLocations.length === 0) {
+          finishGame(null); // draw
+          return;
+        }
+
+        // Depth 5: good balance between strength and speed
+        const { col } = minimax(board, 5, -Infinity, Infinity, true);
+        const bestCol = col !== null ? col : validLocations[0];
+
+        const row = makeMove(board, bestCol, AI);
+        if (row === null) return;
+
+        drawBoard();
+
+        if (winningMove(board, AI)) {
+          finishGame(AI);
+        } else if (getValidLocations(board).length === 0) {
+          finishGame(null); // draw
+        } else {
+          currentPlayer = HUMAN;
+          statusText.textContent = "Your turn (Red)";
+        }
+      }
+
+      // ---- Drawing ----
+      function drawBoard() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Board background
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(H_MARGIN, V_MARGIN, COLS * CELL, ROWS * CELL);
+
+        // Holes and discs
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const x = H_MARGIN + c * CELL + CELL / 2;
+            const y = V_MARGIN + r * CELL + CELL / 2;
+
+            // "hole"
+            ctx.beginPath();
+            ctx.arc(x, y, CELL * 0.38, 0, Math.PI * 2);
+            ctx.fillStyle = "#020617";
+            ctx.fill();
+
+            const cell = board[r][c];
+            if (cell !== EMPTY) {
+              ctx.beginPath();
+              ctx.arc(x, y, CELL * 0.33, 0, Math.PI * 2);
+              const gradient = ctx.createRadialGradient(
+                x - 6, y - 6, 4,
+                x, y, CELL * 0.33
+              );
+              if (cell === HUMAN) {
+                gradient.addColorStop(0, "#fee2e2");
+                gradient.addColorStop(1, "#ef4444");
+              } else if (cell === AI) {
+                gradient.addColorStop(0, "#fef9c3");
+                gradient.addColorStop(1, "#facc15");
+              }
+              ctx.fillStyle = gradient;
+              ctx.fill();
+            }
+          }
+        }
+
+        // top hover row outline (optional, just visual)
+        ctx.strokeStyle = "rgba(248,250,252,0.12)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(H_MARGIN, V_MARGIN, COLS * CELL, ROWS * CELL);
+      }
+
+      // ---- Send score to main leaderboard ----
+function sendScoreToLeaderboard(score) {
+  window.parent.postMessage({
+    type: "GAME_SCORE",
+    value: score
+  }, "*");
+}
+
+
+      // ---- Game finish & restart ----
+    function finishGame(winner) {
+  gameOver = true;
+
+  // ---- Award leaderboard score ----
+  if (winner === HUMAN) {
+    sendScoreToLeaderboard(10);   // 🏆 Win
+  } else if (winner === AI) {
+    sendScoreToLeaderboard(0);    // 😈 Loss
+  } else {
+    sendScoreToLeaderboard(5);    // 🤝 Draw
+  }
+
+  if (winner === HUMAN) {
+    humanWins++;
+    statusText.textContent = "You win! 🎉";
+  } else if (winner === AI) {
+    aiWins++;
+    statusText.textContent = "AI wins 😈";
+  } else {
+    draws++;
+    statusText.textContent = "It's a draw.";
+  }
+
+        humanWinsEl.textContent = humanWins;
+        aiWinsEl.textContent = aiWins;
+        drawsEl.textContent = draws;
+
+        // overlay text
+        ctx.fillStyle = "rgba(15,23,42,0.78)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#f9fafb";
+        ctx.textAlign = "center";
+        ctx.font = "28px Inter";
+        const msg =
+          winner === HUMAN ? "You win!" : winner === AI ? "AI wins!" : "Draw";
+        ctx.fillText(msg, canvas.width / 2, canvas.height / 2 - 10);
+        ctx.font = "18px Inter";
+        ctx.fillText(
+          "Click Restart to play again",
+          canvas.width / 2,
+          canvas.height / 2 + 20
+        );
+      }
+
+      // ---- Events ----
+      canvas.addEventListener("click", (e) => {
+        if (gameOver || currentPlayer !== HUMAN) return;
+
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const col = Math.floor((x - H_MARGIN) / CELL);
+        if (col < 0 || col >= COLS) return;
+
+        const row = makeMove(board, col, HUMAN);
+        if (row === null) return; // full column
+
+        drawBoard();
+
+        if (winningMove(board, HUMAN)) {
+          finishGame(HUMAN);
+        } else if (getValidLocations().length === 0) {
+          finishGame(null);
+        } else {
+          currentPlayer = AI;
+          statusText.textContent = "AI thinking…";
+          // small delay so it feels natural
+          setTimeout(aiMove, 200);
+        }
+      });
+
+      restartBtn.addEventListener("click", () => {
+        initGame();
+      });
+
+      // ---- Start the game ----
+      initGame();
+    })();
+  </script>
+</body>
+</html>

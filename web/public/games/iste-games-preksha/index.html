@@ -1,0 +1,821 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Human vs AI — Dots & Boxes (Neon, auto-fit square)</title>
+    <style>
+        :root {
+            --bg: #070708;
+            --panel: #001016;
+            --neon: #00f0e0;
+            --human: #ff8a3d;
+            --ai: #6fb8ff;
+            --muted: rgba(255, 255, 255, 0.45);
+        }
+
+        html,
+        body {
+            height: 100%;
+            margin: 0;
+            background: linear-gradient(180deg, #050506, var(--bg));
+            color: #eaf6f6;
+            font-family: Inter, Arial, Helvetica, sans-serif
+        }
+
+        /* top header */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 14px 6px 14px
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 18px;
+            text-align: center;
+            flex: 1;
+            color: white
+        }
+
+        .controls {
+            display: flex;
+            gap: 8px;
+            align-items: center
+        }
+
+        input[type=number] {
+            width: 56px;
+            padding: 6px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            background: transparent;
+            color: inherit
+        }
+
+        button {
+            padding: 6px 10px;
+            border-radius: 8px;
+            border: none;
+            background: var(--neon);
+            color: #021018;
+            font-weight: 700;
+            cursor: pointer
+        }
+
+        button.secondary {
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            color: var(--muted)
+        }
+
+        /* layout */
+        #layoutWrapper {
+            display: flex;
+            width: 100vw;
+            height: calc(100vh - 70px);
+            overflow: hidden
+        }
+
+        /* left area holds board */
+        #leftArea {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            padding: 10px;
+            box-sizing: border-box
+        }
+
+        #boardWrap {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%
+        }
+
+        canvas {
+            background: #0c0c0c;
+            border-radius: 8px;
+            box-shadow: 0 0 18px rgba(0, 240, 224, 0.02);
+            display: block
+        }
+
+        /* right fixed panel */
+        #rightPanel {
+            width: 280px;
+            min-width: 220px;
+            background: linear-gradient(180deg, #001217, #00121a);
+            border-left: 2px solid var(--neon);
+            padding: 16px;
+            box-sizing: border-box;
+            color: var(--neon)
+        }
+
+        #rightPanel h2 {
+            margin: 4px 0 8px 0;
+            text-shadow: 0 0 10px var(--neon)
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.02);
+            padding: 12px;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            color: var(--muted)
+        }
+
+        .stat {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            margin: 6px 0;
+            font-weight: 600;
+            color: #e6f9f8
+        }
+
+        /* bottom scoreboard */
+        #scoreBottom {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: #000;
+            border-top: 2px solid var(--neon);
+            color: var(--neon);
+            text-align: center;
+            padding: 8px;
+            font-size: 16px;
+            text-shadow: 0 0 8px var(--neon)
+        }
+
+        /* neon helpers */
+        .dot-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            box-shadow: 0 0 8px rgba(0, 240, 224, 0.5)
+        }
+
+        .dot-human {
+            background: var(--human);
+            box-shadow: 0 0 8px rgba(255, 138, 61, 0.6)
+        }
+
+        .dot-ai {
+            background: var(--ai);
+            box-shadow: 0 0 8px rgba(111, 184, 255, 0.6)
+        }
+
+        .hint {
+            font-size: 13px;
+            color: var(--muted);
+            margin-top: 8px
+        }
+
+        @media (max-width:900px) {
+            #rightPanel {
+                display: none
+            }
+
+            /* keep fixed right panel for desktop; hide on small screens */
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <div style="display:flex;align-items:center;gap:12px;">
+            <label style="font-size:14px;color:var(--muted)">Boxes per row/col:</label>
+            <input id="sizeInput" type="number" min="2" max="8" value="4" />
+            <button id="newBtn">New Game</button>
+            <button id="undoBtn" class="secondary">Undo</button>
+        </div>
+        <h1>Human vs AI — Dots & Boxes</h1>
+        <div style="width:160px"></div>
+    </header>
+
+    <div id="layoutWrapper">
+        <div id="leftArea">
+            <div id="boardWrap"><canvas id="board"></canvas></div>
+            <div class="hint">Click or tap an edge to claim it. If you complete a box you get an extra move. AI
+                difficulty at right.</div>
+        </div>
+
+        <div id="rightPanel" aria-hidden="false">
+            <h2>AI Control Panel</h2>
+
+            <div class="card">
+                <div class="stat">
+                    <div>Turn</div>
+                    <div id="turnBox" style="display:flex;align-items:center;gap:8px">
+                        <div class="dot-indicator dot-human" id="turnDot"></div>
+                        <div id="turnText">Human</div>
+                    </div>
+                </div>
+                <div class="stat">
+                    <div>Human</div>
+                    <div id="humanScore">0</div>
+                </div>
+                <div class="stat">
+                    <div>AI</div>
+                    <div id="aiScore">0</div>
+                </div>
+                <div class="stat">
+                    <div>Boxes left</div>
+                    <div id="boxesLeft">16</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <label style="display:block;margin-bottom:8px;color:#d6fff6">AI Difficulty</label>
+                <select id="aiLevel"
+                    style="width:100%;padding:8px;border-radius:6px;background:#001a1c;color:var(--neon);border:1px solid rgba(0,240,224,0.12)">
+                    <option value="easy">Easy (random)</option>
+                    <option value="medium" selected>Medium (heuristic)</option>
+                    <option value="hard">Hard (lookahead)</option>
+                </select>
+            </div>
+
+            <div class="card">
+                <strong style="color:#e9fffb">How to play</strong>
+                <ol style="margin:8px 0 0 18px;color:var(--muted)">
+                    <li>Click an empty edge to claim it.</li>
+                    <li>Complete a box to earn 1 point and move again.</li>
+                    <li>Game ends when all boxes claimed.</li>
+                </ol>
+            </div>
+
+            <!-- <div class="card">
+                <strong style="color:#e9fffb">AI Strategy (brief)</strong>
+                <ul style="margin:8px 0 0 18px;color:var(--muted)">
+                    <li>Complete any box available.</li>
+                    <li>Avoid creating 3-sided boxes (unless forced).</li>
+                    <li>Hard mode looks one step ahead to reduce opponent chains.</li>
+                </ul>
+            </div> -->
+        </div>
+    </div>
+
+    <div id="scoreBottom">Human: <span id="hScoreB">0</span> &nbsp; | &nbsp; AI: <span id="aScoreB">0</span></div>
+
+    <script>
+        (() => {
+            // Elements
+            const canvas = document.getElementById('board');
+            const ctx = canvas.getContext('2d');
+            const sizeInput = document.getElementById('sizeInput');
+            const newBtn = document.getElementById('newBtn');
+            const undoBtn = document.getElementById('undoBtn');
+            const aiLevelEl = document.getElementById('aiLevel');
+
+            const humanScoreEl = document.getElementById('humanScore');
+            const aiScoreEl = document.getElementById('aiScore');
+            const boxesLeftEl = document.getElementById('boxesLeft');
+            const turnText = document.getElementById('turnText');
+            const turnDot = document.getElementById('turnDot');
+            const hScoreB = document.getElementById('hScoreB');
+            const aScoreB = document.getElementById('aScoreB');
+
+            // Layout refs
+            const layoutWrapper = document.getElementById('layoutWrapper');
+            const rightPanel = document.getElementById('rightPanel');
+            const leftArea = document.getElementById('leftArea');
+
+            // Game state
+            let N = Math.max(2, Math.min(8, parseInt(sizeInput.value || 4)));
+            let DPR = Math.max(1, window.devicePixelRatio || 1);
+            let canvasSizePx = 500; // will be computed
+            let margin = 36;
+            let gridSize = 100;
+            let dots = [];
+            let hEdges, vEdges, boxes;
+            let humanScore = 0, aiScore = 0;
+            let humanTurn = true;
+            let history = [];
+
+            // Responsive canvas sizing (perfect square): available left width minus padding
+            function computeCanvasSize() {
+                const fullW = window.innerWidth;
+                const fullH = window.innerHeight - 70; // header height approx
+                const rpWidth = (rightPanel && getComputedStyle(rightPanel).display !== 'none') ? rightPanel.getBoundingClientRect().width : 0;
+                const availableW = Math.max(200, fullW - rpWidth - 40); // left area width
+                // bottom scoreboard and top header reduce height a bit
+                const availableH = Math.max(200, fullH - 80);
+                // square size should fit both
+                const side = Math.min(availableW, availableH);
+                return Math.max(220, Math.min(650, Math.floor(side))); // clamp
+            }
+
+            function resizeCanvas() {
+                canvasSizePx = computeCanvasSize();
+                // CSS size (square)
+                canvas.style.width = canvasSizePx + 'px';
+                canvas.style.height = canvasSizePx + 'px';
+                // set internal pixel size for crisp rendering
+                canvas.width = Math.floor(canvasSizePx * DPR);
+                canvas.height = Math.floor(canvasSizePx * DPR);
+                ctx.setTransform(DPR, 0, 0, DPR, 0, 0); // draw in CSS pixels scale
+                // update W/H used by drawing logic (in CSS pixels)
+                W = canvasSizePx;
+                H = canvasSizePx;
+                // recompute margin/grid
+                margin = Math.max(20, Math.floor(W * 0.06));
+                gridSize = (W - margin * 2) / N;
+                // recompute dots positions
+                dots = [];
+                for (let r = 0; r <= N; r++) {
+                    dots[r] = [];
+                    for (let c = 0; c <= N; c++) {
+                        dots[r][c] = { x: margin + c * gridSize, y: margin + r * gridSize };
+                    }
+                }
+                draw();
+            }
+
+            // Initialize internal variables
+            let W = 600, H = 600; // in CSS pixels; will be updated by resizeCanvas
+
+            function init(size) {
+                N = size;
+                // initialize empty edges & boxes
+                hEdges = Array.from({ length: N + 1 }, () => Array(N).fill(0));
+                vEdges = Array.from({ length: N }, () => Array(N + 1).fill(0));
+                boxes = Array.from({ length: N }, () => Array(N).fill(0));
+                humanScore = aiScore = 0;
+                humanTurn = true;
+                history = [];
+                updateUI();
+                resizeCanvas();
+            }
+
+            function updateUI() {
+                humanScoreEl.textContent = humanScore;
+                aiScoreEl.textContent = aiScore;
+                hScoreB.textContent = humanScore;
+                aScoreB.textContent = aiScore;
+                boxesLeftEl.textContent = (N * N - (humanScore + aiScore));
+                turnText.textContent = humanTurn ? 'Human' : 'AI';
+                // dot color
+                if (humanTurn) { turnDot.className = 'dot-indicator dot-human'; } else { turnDot.className = 'dot-indicator dot-ai'; }
+            }
+
+            // Drawing helpers
+            function draw() {
+                // clear
+                ctx.clearRect(0, 0, W, H);
+                // subtle background
+                ctx.fillStyle = 'rgba(255,255,255,0.02)';
+                ctx.fillRect(0, 0, W, H);
+
+                // draw filled boxes if owned (with neon tint)
+                for (let r = 0; r < N; r++) {
+                    for (let c = 0; c < N; c++) {
+                        if (boxes[r][c] !== 0) {
+                            ctx.fillStyle = boxes[r][c] === 1 ? 'rgba(255,138,61,0.12)' : 'rgba(111,184,255,0.12)';
+                            const x = dots[r][c].x + 10, y = dots[r][c].y + 10, size = gridSize - 20;
+                            ctx.fillRect(x, y, size, size);
+                            // subtle neon border
+                            ctx.strokeStyle = boxes[r][c] === 1 ? 'rgba(255,138,61,0.16)' : 'rgba(111,184,255,0.16)';
+                            ctx.lineWidth = 1;
+                            ctx.strokeRect(x, y, size, size);
+                        }
+                    }
+                }
+
+                // draw edges (horizontal)
+                ctx.lineCap = 'round';
+                for (let r = 0; r <= N; r++) {
+                    for (let c = 0; c < N; c++) {
+                        const e = hEdges[r][c];
+                        const x1 = dots[r][c].x, y1 = dots[r][c].y;
+                        const x2 = dots[r][c + 1].x, y2 = dots[r][c + 1].y;
+                        ctx.beginPath();
+                        ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+                        ctx.lineWidth = e ? 6 : 3;
+                        if (e === 1) ctx.strokeStyle = 'rgba(255,138,61,1)';
+                        else if (e === 2) ctx.strokeStyle = 'rgba(111,184,255,1)';
+                        else ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+                        ctx.stroke();
+                        // neon glow for claimed edges
+                        if (e) {
+                            ctx.beginPath();
+                            ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+                            ctx.lineWidth = 8;
+                            ctx.strokeStyle = (e === 1) ? 'rgba(255,138,61,0.16)' : 'rgba(111,184,255,0.16)';
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                // vertical edges
+                for (let r = 0; r < N; r++) {
+                    for (let c = 0; c <= N; c++) {
+                        const e = vEdges[r][c];
+                        const x1 = dots[r][c].x, y1 = dots[r][c].y;
+                        const x2 = dots[r + 1][c].x, y2 = dots[r + 1][c].y;
+                        ctx.beginPath();
+                        ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+                        ctx.lineWidth = e ? 6 : 3;
+                        if (e === 1) ctx.strokeStyle = 'rgba(255,138,61,1)';
+                        else if (e === 2) ctx.strokeStyle = 'rgba(111,184,255,1)';
+                        else ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+                        ctx.stroke();
+                        if (e) {
+                            ctx.beginPath();
+                            ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+                            ctx.lineWidth = 8;
+                            ctx.strokeStyle = (e === 1) ? 'rgba(255,138,61,0.16)' : 'rgba(111,184,255,0.16)';
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                // draw dots
+                for (let r = 0; r <= N; r++) {
+                    for (let c = 0; c <= N; c++) {
+                        ctx.beginPath();
+                        ctx.fillStyle = '#e6eef6';
+                        ctx.arc(dots[r][c].x, dots[r][c].y, Math.max(4, Math.min(7, W * 0.008)), 0, Math.PI * 2);
+                        ctx.fill();
+                        // tiny neon halo
+                        ctx.beginPath();
+                        ctx.arc(dots[r][c].x, dots[r][c].y, Math.max(6, Math.min(10, W * 0.012)), 0, Math.PI * 2);
+                        ctx.strokeStyle = 'rgba(0,240,224,0.03)';
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // map pointer coords -> proper canvas CSS pixel coords (taking into account CSS scaling)
+            function pointerToCanvas(ev) {
+                const rect = canvas.getBoundingClientRect();
+                // convert client coords to canvas internal coordinate system (CSS pixels)
+                const cssX = ev.clientX - rect.left;
+                const cssY = ev.clientY - rect.top;
+                // no need to scale by DPR here because we draw & compute positions in CSS pixels (we used setTransform)
+                return { x: cssX, y: cssY };
+            }
+
+            // find nearest edge given pointer in CSS pixels
+            function posToEdge(mx, my) {
+                const thresh = Math.min(18, gridSize / 3);
+                // horizontal
+                for (let r = 0; r <= N; r++) {
+                    for (let c = 0; c < N; c++) {
+                        const x1 = dots[r][c].x, y1 = dots[r][c].y;
+                        const x2 = dots[r][c + 1].x, y2 = dots[r][c + 1].y;
+                        const dx = x2 - x1, dy = y2 - y1;
+                        const t = Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / (dx * dx + dy * dy)));
+                        const px = x1 + t * dx, py = y1 + t * dy;
+                        if (Math.hypot(px - mx, py - my) <= thresh) return { type: 'h', r, c };
+                    }
+                }
+                // vertical
+                for (let r = 0; r < N; r++) {
+                    for (let c = 0; c <= N; c++) {
+                        const x1 = dots[r][c].x, y1 = dots[r][c].y;
+                        const x2 = dots[r + 1][c].x, y2 = dots[r + 1][c].y;
+                        const dx = x2 - x1, dy = y2 - y1;
+                        const t = Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / (dx * dx + dy * dy)));
+                        const px = x1 + t * dx, py = y1 + t * dy;
+                        if (Math.hypot(px - mx, py - my) <= Math.min(18, gridSize / 3)) return { type: 'v', r, c };
+                    }
+                }
+                return null;
+            }
+
+            function isBoxCompleted(r, c) {
+                const top = hEdges[r][c], bottom = hEdges[r + 1][c], left = vEdges[r][c], right = vEdges[r][c + 1];
+                return top !== 0 && bottom !== 0 && left !== 0 && right !== 0;
+            }
+
+            function claimEdge(player, edge) {
+                if (edge.type === 'h') {
+                    if (hEdges[edge.r][edge.c] !== 0) return 0;
+                    hEdges[edge.r][edge.c] = player;
+                } else {
+                    if (vEdges[edge.r][edge.c] !== 0) return 0;
+                    vEdges[edge.r][edge.c] = player;
+                }
+                history.push({ player, edge: { ...edge } });
+                let completed = 0;
+                if (edge.type === 'h') {
+                    const r = edge.r, c = edge.c;
+                    if (r - 1 >= 0 && isBoxCompleted(r - 1, c) && boxes[r - 1][c] === 0) { boxes[r - 1][c] = player; completed++; }
+                    if (r <= N - 1 && isBoxCompleted(r, c) && boxes[r][c] === 0) { boxes[r][c] = player; completed++; }
+                } else {
+                    const r = edge.r, c = edge.c;
+                    if (c - 1 >= 0 && isBoxCompleted(r, c - 1) && boxes[r][c - 1] === 0) { boxes[r][c - 1] = player; completed++; }
+                    if (c <= N - 1 && isBoxCompleted(r, c) && boxes[r][c] === 0) { boxes[r][c] = player; completed++; }
+                }
+                if (completed > 0) {
+                    if (player === 1) humanScore += completed; else aiScore += completed;
+                }
+                updateUI();
+                draw();
+                return completed;
+            }
+
+            // ---------- AI helpers ----------
+            function iterateAllMoves(cb) {
+                for (let r = 0; r <= N; r++) for (let c = 0; c < N; c++) if (hEdges[r][c] === 0) cb({ type: 'h', r, c });
+                for (let r = 0; r < N; r++) for (let c = 0; c <= N; c++) if (vEdges[r][c] === 0) cb({ type: 'v', r, c });
+            }
+
+            function simulateGain(edge) {
+                let gain = 0;
+                if (edge.type === 'h') {
+                    let r = edge.r, c = edge.c;
+                    if (r - 1 >= 0 && wouldCompleteAfter(edge, 'h', r - 1, c)) gain++;
+                    if (r <= N - 1 && wouldCompleteAfter(edge, 'h', r, c)) gain++;
+                } else {
+                    let r = edge.r, c = edge.c;
+                    if (c - 1 >= 0 && wouldCompleteAfter(edge, 'v', r, c - 1)) gain++;
+                    if (c <= N - 1 && wouldCompleteAfter(edge, 'v', r, c)) gain++;
+                }
+                return gain;
+            }
+
+            function wouldCompleteAfter(edge, type, br, bc) {
+                const top = (hEdges[br][bc] !== 0) || (type === 'h' && edge.r === br && edge.c === bc);
+                const bottom = (hEdges[br + 1][bc] !== 0) || (type === 'h' && edge.r === br + 1 && edge.c === bc);
+                const left = (vEdges[br][bc] !== 0) || (type === 'v' && edge.r === br && edge.c === bc);
+                const right = (vEdges[br][bc + 1] !== 0) || (type === 'v' && edge.r === br && edge.c === bc + 1);
+                return top && bottom && left && right;
+            }
+
+            function sidesCountAfter(br, bc, edge, type) {
+                let top = hEdges[br][bc] !== 0;
+                let bottom = hEdges[br + 1][bc] !== 0;
+                let left = vEdges[br][bc] !== 0;
+                let right = vEdges[br][bc + 1] !== 0;
+                if (type === 'h') {
+                    if (edge.r === br && edge.c === bc) top = true;
+                    if (edge.r === br + 1 && edge.c === bc) bottom = true;
+                } else {
+                    if (edge.r === br && edge.c === bc) left = true;
+                    if (edge.r === br && edge.c === bc + 1) right = true;
+                }
+                return (top ? 1 : 0) + (bottom ? 1 : 0) + (left ? 1 : 0) + (right ? 1 : 0);
+            }
+
+            function createsThirdSide(edge) {
+                if (edge.type === 'h') {
+                    const r = edge.r, c = edge.c;
+                    if (r - 1 >= 0 && sidesCountAfter(r - 1, c, edge, 'h') === 3) return true;
+                    if (r <= N - 1 && sidesCountAfter(r, c, edge, 'h') === 3) return true;
+                } else {
+                    const r = edge.r, c = edge.c;
+                    if (c - 1 >= 0 && sidesCountAfter(r, c - 1, edge, 'v') === 3) return true;
+                    if (c <= N - 1 && sidesCountAfter(r, c, edge, 'v') === 3) return true;
+                }
+                return false;
+            }
+
+            function riskScore(edge) {
+                let risk = 0;
+                if (edge.type === 'h') {
+                    const r = edge.r, c = edge.c;
+                    if (r - 1 >= 0 && sidesCountAfter(r - 1, c, edge, 'h') === 3) risk++;
+                    if (r <= N - 1 && sidesCountAfter(r, c, edge, 'h') === 3) risk++;
+                } else {
+                    const r = edge.r, c = edge.c;
+                    if (c - 1 >= 0 && sidesCountAfter(r, c - 1, edge, 'v') === 3) risk++;
+                    if (c <= N - 1 && sidesCountAfter(r, c, edge, 'v') === 3) risk++;
+                }
+                return risk;
+            }
+
+            // AI move implementations for difficulties
+            function aiMoveEasy() {
+                // random legal move
+                const moves = [];
+                iterateAllMoves(e => moves.push(e));
+                if (moves.length === 0) return false;
+                const pick = moves[Math.floor(Math.random() * moves.length)];
+                const completed = claimEdge(2, pick);
+                return completed > 0;
+            }
+
+            function aiMoveMedium() {
+                // prefer completing boxes, else safe moves, else minimal risk
+                let best = null, bestGain = -1;
+                iterateAllMoves(edge => {
+                    const g = simulateGain(edge);
+                    if (g > bestGain) { bestGain = g; best = edge; }
+                });
+                if (bestGain > 0) {
+                    const c = claimEdge(2, best);
+                    return c > 0;
+                }
+                const safe = [];
+                iterateAllMoves(edge => { if (!createsThirdSide(edge)) safe.push(edge); });
+                if (safe.length > 0) {
+                    let minR = 1e9, candidates = [];
+                    for (const e of safe) { const r = riskScore(e); if (r < minR) { minR = r; candidates = [e] } else if (r === minR) candidates.push(e); }
+                    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+                    claimEdge(2, pick);
+                    return false;
+                }
+                // forced: pick move with minimal risk
+                const all = [];
+                iterateAllMoves(e => all.push(e));
+                let minR = 1e9, cand = [];
+                for (const e of all) { const r = riskScore(e); if (r < minR) { minR = r; cand = [e] } else if (r === minR) cand.push(e); }
+                const pick = cand[Math.floor(Math.random() * cand.length)];
+                claimEdge(2, pick);
+                return false;
+            }
+
+            function aiMoveHard() {
+                // similar to medium, but when forced, pick move minimizing opponent maximal gain (one-step lookahead)
+                let best = null, bestGain = -1;
+                iterateAllMoves(edge => {
+                    const g = simulateGain(edge);
+                    if (g > bestGain) { bestGain = g; best = edge; }
+                });
+                if (bestGain > 0) { return claimEdge(2, best) > 0; }
+
+                const safe = [];
+                iterateAllMoves(edge => { if (!createsThirdSide(edge)) safe.push(edge); });
+                if (safe.length > 0) {
+                    let minR = 1e9, candidates = [];
+                    for (const e of safe) { const r = riskScore(e); if (r < minR) { minR = r; candidates = [e] } else if (r === minR) candidates.push(e); }
+                    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+                    claimEdge(2, pick);
+                    return false;
+                }
+                // forced: use one-step lookahead - pick move that minimizes opponent best immediate gain
+                const all = [];
+                iterateAllMoves(e => all.push(e));
+                let bestEdge = null, bestVal = 1e9;
+                for (const e of all) {
+                    // simulate taking e, then compute opponent's best immediate gain
+                    // shallow simulate on copies
+                    const he = hEdges.map(row => row.slice());
+                    const ve = vEdges.map(row => row.slice());
+                    const boxesCopy = boxes.map(row => row.slice());
+                    // apply e
+                    if (e.type === 'h') he[e.r][e.c] = 2; else ve[e.r][e.c] = 2;
+                    // compute immediate gains for opponent
+                    let oppBest = 0;
+                    // check all moves for opponent
+                    // horizontal
+                    for (let rr = 0; rr <= N; rr++) {
+                        for (let cc = 0; cc < N; cc++) {
+                            if (he[rr][cc] === 0) {
+                                let gain = 0;
+                                // if this move would complete boxes under the simulated state
+                                const top = ((he[rr][cc] !== 0) || (rr === e.r && cc === e.c && e.type === 'h')) ? 1 : ((he[rr][cc] !== 0) ? 1 : 0);
+                                // easier: reuse small function by constructing temporary values: but to keep fast, compute using wouldCompleteAfter-like logic
+                                // top box
+                                let r1 = rr - 1, c1 = cc;
+                                if (r1 >= 0) {
+                                    const topEdges = ((he[r1][c1] !== 0) ? 1 : 0) + ((he[r1 + 1][c1] !== 0) ? 1 : 0) + ((ve[r1][c1] !== 0) ? 1 : 0) + ((ve[r1][c1 + 1] !== 0) ? 1 : 0);
+                                    if (topEdges === 4) gain++;
+                                }
+                                // bottom box
+                                let r2 = rr, c2 = cc;
+                                if (r2 <= N - 1) {
+                                    const botEdges = ((he[r2][c2] !== 0) ? 1 : 0) + ((he[r2 + 1][c2] !== 0) ? 1 : 0) + ((ve[r2][c2] !== 0) ? 1 : 0) + ((ve[r2][c2 + 1] !== 0) ? 1 : 0);
+                                    if (botEdges === 4) gain++;
+                                }
+                                if (gain > oppBest) oppBest = gain;
+                            }
+                        }
+                    }
+                    // vertical opponent moves (skip heavy exactness; oppBest is a heuristic)
+                    // now evaluate value for this e
+                    if (oppBest < bestVal) { bestVal = oppBest; bestEdge = e; }
+                }
+                // pick bestEdge (minimizes opponent immediate gain)
+                if (!bestEdge) bestEdge = all[Math.floor(Math.random() * all.length)];
+                claimEdge(2, bestEdge);
+                return false;
+            }
+
+            function aiMove() {
+                const mode = aiLevelEl.value || 'medium';
+                if (mode === 'easy') return aiMoveEasy();
+                if (mode === 'hard') return aiMoveHard();
+                return aiMoveMedium();
+            }
+
+            function isGameOver() { return humanScore + aiScore === N * N; }
+
+           function endGame() {
+    updateUI();
+    draw();
+
+    // Determine winner result
+    let points = 0;
+    if (humanScore > aiScore) {
+        points = 10; // Win
+    } else if (humanScore === aiScore) {
+        points = 5; // Draw
+    } else {
+        points = 0; // Loss
+    }
+
+    // 🚀 Send score to the main leaderboard system
+    window.parent.postMessage({
+        type: "GAME_SCORE",
+        value: points,
+        game: "Dots & Boxes"
+    }, "*");
+
+    setTimeout(() => {
+        const msg =
+            humanScore > aiScore
+                ? `🎉 You win! Final: ${humanScore} - ${aiScore}`
+                : humanScore < aiScore
+                ? `😈 AI wins! Final: ${humanScore} - ${aiScore}`
+                : `🤝 It's a draw: ${humanScore} - ${aiScore}`;
+
+        alert(msg);
+    }, 100);
+}
+
+
+            // pointer handling
+            canvas.addEventListener('pointerdown', (ev) => {
+                if (!humanTurn) return;
+                const p = pointerToCanvas(ev);
+                const edge = posToEdge(p.x, p.y);
+                if (!edge) return;
+                if (edge.type === 'h' && hEdges[edge.r][edge.c] !== 0) return;
+                if (edge.type === 'v' && vEdges[edge.r][edge.c] !== 0) return;
+                const completed = claimEdge(1, edge);
+                if (completed > 0) {
+                    if (isGameOver()) { endGame(); return; }
+                    // human continues
+                    return;
+                }
+                // switch to AI
+                humanTurn = false; updateUI();
+                setTimeout(() => {
+                    let again = aiMove();
+                    while (again) {
+                        if (isGameOver()) break;
+                        again = aiMove();
+                    }
+                    if (isGameOver()) { endGame(); return; }
+                    humanTurn = true; updateUI();
+                }, 300);
+            });
+
+            // Undo logic: revert last move and recompute history
+            undoBtn.addEventListener('click', () => {
+                if (history.length === 0) return;
+                history.pop(); // remove last
+                // reset board
+                hEdges = Array.from({ length: N + 1 }, () => Array(N).fill(0));
+                vEdges = Array.from({ length: N }, () => Array(N + 1).fill(0));
+                boxes = Array.from({ length: N }, () => Array(N).fill(0));
+                humanScore = aiScore = 0;
+                // replay history
+                for (const h of history) {
+                    if (h.edge.type === 'h') hEdges[h.edge.r][h.edge.c] = h.player; else vEdges[h.edge.r][h.edge.c] = h.player;
+                    // check boxes after each placement
+                    if (h.edge.type === 'h') {
+                        const r = h.edge.r, c = h.edge.c;
+                        if (r - 1 >= 0 && isBoxCompleted(r - 1, c) && boxes[r - 1][c] === 0) { boxes[r - 1][c] = h.player; if (h.player === 1) humanScore++; else aiScore++; }
+                        if (r <= N - 1 && isBoxCompleted(r, c) && boxes[r][c] === 0) { boxes[r][c] = h.player; if (h.player === 1) humanScore++; else aiScore++; }
+                    } else {
+                        const r = h.edge.r, c = h.edge.c;
+                        if (c - 1 >= 0 && isBoxCompleted(r, c - 1) && boxes[r][c - 1] === 0) { boxes[r][c - 1] = h.player; if (h.player === 1) humanScore++; else aiScore++; }
+                        if (c <= N - 1 && isBoxCompleted(r, c) && boxes[r][c] === 0) { boxes[r][c] = h.player; if (h.player === 1) humanScore++; else aiScore++; }
+                    }
+                }
+                humanTurn = true;
+                updateUI(); draw();
+            });
+
+            // New game control
+            newBtn.addEventListener('click', () => {
+                const val = parseInt(sizeInput.value, 10);
+                if (isNaN(val) || val < 2 || val > 8) return alert('Choose size 2–8');
+                init(val);
+            });
+
+            // handle window resize
+            let resizeTimeout;
+            function handleResize() {
+                clearTimeout(resizeTimeout);
+                resizeTimeout = setTimeout(() => { resizeCanvas(); }, 80);
+            }
+            window.addEventListener('resize', handleResize);
+
+            // initial start
+            init(N);
+        })();
+    </script>
+</body>
+
+</html>

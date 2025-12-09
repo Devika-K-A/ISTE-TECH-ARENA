@@ -1,0 +1,125 @@
+/* ====== PIXEL ARCADE THEME ====== */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: #0b0b0b; /* Clean dark retro background */
+  color: #fff;
+  text-align: center;
+}
+
+
+
+/* Center Pages */
+.arcade-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  gap: 20px;
+}
+
+/* Title */
+h1 {
+  font-size: 32px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+/* Pixel Input */
+input {
+  border: 3px solid #ffffff;
+  background: black;
+  padding: 12px;
+  font-size: 14px;
+  width: 260px;
+  color: #fff;
+  outline: none;
+}
+
+/* Pixel Buttons */
+
+button, .pixel-btn {
+  background: #111;
+  border: 3px solid #fff;
+  padding: 12px 18px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 14px;
+  transition: 0.1s;
+}
+
+button:hover, .pixel-btn:hover {
+  transform: scale(0.85);
+  background: #222;
+}
+
+/* Blue for main buttons */
+.btn-primary {
+  border-color: #00aaff;
+}
+
+.btn-warning {
+  border-color: #ffaa00;
+}
+
+/* GAME GRID */
+
+.game-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 25px;
+  width: 90%;
+  max-width: 800px;
+}
+
+.game-card {
+  background: #111;
+  border: 3px solid white;
+  padding: 20px;
+  cursor: pointer;
+  transition: 0.15s;
+}
+
+.game-card:hover {
+  transform: scale(1.05);
+  background: #222;
+}
+
+/* Game text */
+.game-card h3 {
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+
+.game-card p {
+  font-size: 10px;
+  opacity: 0.7;
+  margin-bottom: 15px;
+}
+
+/* Leaderboard Table */
+
+.leaderboard-table {
+  width: 90%;
+  max-width: 600px;
+  margin: auto;
+  border-collapse: collapse;
+}
+
+.leaderboard-table th {
+  background: #ffaa00;
+  color: black;
+  padding: 12px;
+  border: 3px solid #fff;
+}
+
+.leaderboard-table td {
+  border: 3px solid #fff;
+  padding: 12px;
+}

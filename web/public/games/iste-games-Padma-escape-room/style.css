@@ -1,0 +1,217 @@
+/* RESET */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: #071021;
+    color: #dff7ff;
+}
+
+/* SCREENS */
+.screen {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+}
+.screen.active {
+    display: flex;
+}
+.hidden {
+    display: none !important;
+}
+
+/* NEON CARDS */
+.neon-card {
+    background: rgba(255,255,255,0.05);
+    border-radius: 14px;
+    padding: 28px;
+    border: 1px solid rgba(120,220,255,0.18);
+    box-shadow: 0 0 30px rgba(0,150,255,0.3);
+    text-align: center;
+}
+
+/* NEON INPUT (FIXED) */
+.neon-input-big {
+    width: 80%;                      /* more balanced */
+    padding: 14px 16px;
+    border-radius: 12px;
+    font-size: 16px;
+    margin: 10px 0;
+
+    color: #dff9ff;
+    background: rgba(0, 20, 40, 0.7);
+
+    border: 1px solid rgba(0, 200, 255, 0.45);
+
+    box-shadow:
+        0 0 10px rgba(0, 200, 255, 0.28),
+        inset 0 0 10px rgba(0, 200, 255, 0.2);
+
+    backdrop-filter: blur(6px);
+    transition: 0.25s ease-out;
+}
+
+.neon-input-big::placeholder {
+    color: rgba(180, 230, 255, 0.55);
+}
+
+.neon-input-big:focus {
+    background: rgba(0, 35, 70, 0.8);
+    border-color: #4eeaff;
+
+    box-shadow:
+        0 0 15px rgba(0, 255, 255, 0.55),
+        inset 0 0 12px rgba(0, 200, 255, 0.35);
+
+    transform: scale(1.03);
+}
+
+
+/* TITLE */
+.title {
+    color: #36f0ff;
+    font-size: 36px;
+    text-shadow: 0 0 20px rgba(50,200,255,0.4);
+}
+.title.small {
+    font-size: 24px;
+}
+
+/* BUTTONS */
+.btn {
+    padding: 10px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    background: rgba(50,120,180,0.2);
+    color: #bff7ff;
+    border: 1px solid rgba(100,200,255,0.25);
+    transition: 0.2s;
+}
+.btn.primary {
+    background: linear-gradient(90deg,#00d0ff,#7b6dff);
+    color: #001420;
+}
+.btn:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 0 18px rgba(80,200,255,0.5);
+}
+
+/* GRID AREA */
+.game-area {
+    display: flex;
+    padding: 20px;
+    height: 100%;
+    gap: 20px;
+}
+.side-panel {
+    width: 280px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 20px;
+}
+.main-panel {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.grid-wrap {
+    width: min(70vmin, 600px);
+    height: min(70vmin, 600px);
+}
+.grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+}
+.cell {
+    border-radius: 12px;
+    aspect-ratio: 1/1;
+    background: rgba(200,255,255,0.05);
+    border: 1px solid rgba(120,200,255,0.15);
+    transition: 0.15s;
+}
+.cell:hover {
+    transform: scale(1.04);
+}
+
+/* TILE COLORS */
+.player { background: #00cfff; box-shadow: 0 0 14px #00cfff; }
+.robot { background: #00e5ff; box-shadow: 0 0 14px #00e5ff; }
+.goal  { background: #b37aff; box-shadow: 0 0 14px #b37aff; }
+.obstacle { background: #ff6d6d; }
+
+/* MODE SWITCH */
+.mode-switch {
+    padding: 16px;
+    background: rgba(255,255,255,0.07);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* FOOTER BUTTONS */
+.footer-buttons {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* MODAL */
+.modal {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(8,15,30,0.78);
+    backdrop-filter: blur(4px);
+    z-index: 9999;
+}
+.modal-card {
+    width: 90%;
+    max-width: 460px;
+    padding: 30px;
+    border-radius: 14px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(120,220,255,0.2);
+    box-shadow: 0 0 40px rgba(60,200,255,0.4);
+    animation: pop 0.25s ease-out;
+}
+@keyframes pop {
+    from { transform: scale(0.7); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+.rules-list {
+    text-align: left;
+    margin: 20px 0;
+    line-height: 1.6;
+    font-size: 16px;
+}
+
+.result-text {
+    margin: 14px 0;
+    font-size: 18px;
+}
+.neon-card {
+    background: rgba(255,255,255,0.05);
+    border-radius: 16px;
+    padding: 40px;               /* increased */
+    width: 480px;                /* increased size */
+    border: 1px solid rgba(120,220,255,0.22);
+    box-shadow: 0 0 45px rgba(0,150,255,0.35);
+    text-align: center;
+}
+

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AI Escape Room — Neon</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+    <!-- SPLASH SCREEN -->
+    <div id="splash" class="screen active">
+        <div class="splash-card neon-card">
+            <h1 class="title">AI Escape Room</h1>
+            <p class="subtitle">Human vs AI</p>
+
+            <p class="label-row">Player name</p>
+<input id="playerNameInput" class="neon-input-big" placeholder="Enter your name" />
+
+            <div class="row">
+                <button id="showRulesBtn" class="btn neon">Rules</button>
+                <button id="playBtn" class="btn neon primary">Play</button>
+            </div>
+
+            <p class="hint">press Play to continue.</p>
+        </div>
+    </div>
+
+    <!-- GAME SCREEN -->
+    <div id="gameArea" class="game-area hidden">
+
+        <!-- LEFT PANEL -->
+        <aside class="side-panel neon-card">
+            <h2 class="panel-title">AI Escape Room</h2>
+
+            <div class="hud">
+                <div id="hudName" class="hud-item">Player</div>
+                <div id="timer" class="hud-item">Time: 0.00 s</div>
+                <div id="bestTime" class="hud-item">Best: —</div>
+                <div id="modeDisplay" class="hud-item">Mode: —</div>
+            </div>
+
+            <div class="mode-switch">
+                <p class="lbl">Switch Modes</p>
+                <button class="btn neon" onclick="selectMode('humanEscape')">Human Escape</button>
+                <button class="btn neon" onclick="selectMode('aiEscape')">AI Escape</button>
+            </div>
+
+            <div class="footer-buttons">
+                <button class="btn neon" onclick="restartToMode()">Restart</button>
+                <button class="btn neon" onclick="exitToMenu()">Exit</button>
+            </div>
+        </aside>
+
+        <!-- GRID -->
+        <main class="main-panel">
+            <div id="gridWrap" class="grid-wrap">
+                <div id="grid" class="grid"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- RULES MODAL -->
+    <div id="rulesModal" class="modal hidden">
+        <div class="modal-card">
+            <h2 class="title small">Game Rules</h2>
+            <ol class="rules-list">
+                <li><b>Human Escape:</b> Move using arrow keys. AI predicts and blocks every 2 moves.</li>
+                <li><b>AI Escape:</b> AI moves using A* pathfinding. You must trap the AI by placing walls.</li>
+                <li>Timer tracks your performance.</li>
+                <li>2-second buffer before every game for fairness.</li>
+            </ol>
+            <button class="btn neon primary" onclick="closeRules()">Close</button>
+        </div>
+    </div>
+
+    <!-- RESULT MODAL -->
+    <div id="resultModal" class="modal hidden">
+        <div class="modal-card">
+            <h2 id="resultTitle" class="title small">Result</h2>
+            <p id="resultMessage" class="result-text">Message here</p>
+
+            <div class="row">
+                <button id="resultRestartBtn" class="btn neon primary">Play Again</button>
+                <button id="resultCloseBtn" class="btn neon">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+
+</html>

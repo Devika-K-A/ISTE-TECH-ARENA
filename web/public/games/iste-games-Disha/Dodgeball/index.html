@@ -1,0 +1,401 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Dodgefall — Compact Layout (with sound)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+
+  <style>
+   html, body {
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  background: #000; /* Dark arcade theme */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: "Inter", sans-serif;
+  overflow: hidden;
+}
+
+   .layout {
+  display: flex;
+  gap: 30px;
+  align-items: center;
+  justify-content: center;
+}
+
+
+   .canvas-wrap {
+  padding: 0;
+  margin: 0;
+  display: flex;
+  justify-content: center;
+}
+
+
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 200px;
+  align-items: center;
+}
+
+
+
+    @keyframes glowPulse {
+      0%   { box-shadow:0 0 10px rgba(0,180,160,0.08); }
+      50%  { box-shadow:0 0 22px rgba(0,180,160,0.16); }
+      100% { box-shadow:0 0 10px rgba(0,180,160,0.08); }
+    }
+
+    #game {
+      width:380px;
+      height:600px;
+      background:radial-gradient(circle at top, #0d1b2a, #000814 70%);
+      border-radius:16px;
+      box-shadow:0 15px 35px rgba(0,0,0,0.35);
+      transition:opacity 350ms;
+      touch-action: none;
+    }
+
+    .sidebar {
+      display:flex;
+      flex-direction:column;
+      gap:20px;
+      padding-top:10px;
+    }
+
+    .score-box {
+  font-size:18px;
+  font-weight:600;
+  background: rgba(255,255,255,0.08);
+  color: #fff;
+  padding:10px 14px;
+  border-radius:10px;
+  border:1px solid rgba(255,255,255,0.15);
+  text-align:center;
+}
+
+
+    button {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 10px;
+  background: #0ea5e9;
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  transition: .15s;
+  width: 100%;
+  text-align: center;
+}
+
+button:hover {
+  transform: translateY(-2px);
+  background: #38bdf8;
+}
+
+button:active {
+  transform: scale(.95);
+}
+
+#game {
+  display: block;
+  margin: 0;
+}
+
+.layout {
+  transform: translateY(-10px);
+}
+
+    /* hidden note shown only when audio needs unlocking */
+    .note {
+      font-size:12px;
+      color:#666;
+      display:none;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="layout">
+
+  <!-- GAME WINDOW -->
+  <div class="canvas-wrap">
+    <canvas id="game" width="380" height="600"></canvas>
+  </div>
+
+  <!-- SIDEBAR UI -->
+  <div class="sidebar">
+    <div class="score-box" id="score">Score: 0 • High: 0</div>
+    <button id="restartBtn">Restart</button>
+    <div class="note" id="soundNote">Tap/click or press any key to enable sound.</div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+  // ---------- Audio: Web Audio API (generated tones) ----------
+  let audioAllowed = false;
+  let ac = null;
+
+  function ensureAudioContext(){
+    if (ac) return ac;
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      return ac;
+    } catch(e) {
+      ac = null;
+      return null;
+    }
+  }
+
+  function playTone(freq=440, duration=0.08, type='sine', when=0, gain=0.08){
+    const ctx = ensureAudioContext();
+    if (!ctx || !audioAllowed) return;
+    const now = ctx.currentTime + when;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(gain, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start(now);
+    o.stop(now + duration + 0.02);
+  }
+
+  function playRestartSound(){
+    // short arpeggio
+    playTone(360, 0.07, 'sine', 0, 0.08);
+    playTone(480, 0.06, 'sine', 0.07, 0.07);
+    playTone(620, 0.09, 'sine', 0.14, 0.06);
+  }
+
+  function playScoreTick(){
+    playTone(900, 0.035, 'triangle', 0, 0.05);
+  }
+
+  function playCollision(){
+    // low thud + short buzz
+    playTone(120, 0.14, 'sawtooth', 0, 0.14);
+    playTone(220, 0.10, 'square', 0.02, 0.08);
+  }
+
+  // unlock audio on first user gesture (pointerdown or keypress)
+  function unlockAudioOnGesture(){
+    if (audioAllowed) return;
+    const ctx = ensureAudioContext();
+    if (!ctx) return;
+    const resume = () => {
+      if (!ac) return;
+      ac.resume && ac.resume();
+      audioAllowed = true;
+      document.removeEventListener('pointerdown', resume);
+      document.removeEventListener('keydown', resume);
+      const n = document.getElementById('soundNote');
+      if (n) n.style.display = 'none';
+    };
+    document.addEventListener('pointerdown', resume);
+    document.addEventListener('keydown', resume);
+    const note = document.getElementById('soundNote');
+    if (note) note.style.display = 'block';
+  }
+
+  // ---------- Game code ----------
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  let player = { x: W/2, y: H-70, w: 42, h: 42, speed: 6 };
+  let obstacles = [];
+  let spawnTimer = 0;
+  let spawnInterval = 60;
+  let gravity = 2.2;
+  let score = 0;
+  let high = Number(localStorage.getItem('dodge_high') || 0);
+  let alive = true;
+  let frames = 0;
+
+  const scoreEl = document.getElementById('score');
+  const restartBtn = document.getElementById('restartBtn');
+
+  const keys = {};
+  window.addEventListener('keydown', e => {
+    keys[e.key.toLowerCase()] = true;
+    // unlocking audio is triggered by first user gesture
+    unlockAudioOnGesture();
+  });
+  window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+  // also unlock audio on pointerdown (tap/click)
+  canvas.addEventListener('pointerdown', () => unlockAudioOnGesture());
+  restartBtn.addEventListener('pointerdown', () => unlockAudioOnGesture());
+
+  restartBtn.addEventListener('click', () => {
+    // fade out -> reset -> fade in
+    canvas.style.transition = 'opacity 300ms ease';
+    canvas.style.opacity = 0;
+    playRestartSound();
+    setTimeout(() => {
+      reset();
+      requestAnimationFrame(() => { canvas.style.opacity = 1; });
+    }, 300);
+  });
+
+  function reset(){
+    obstacles = [];
+    spawnTimer = 0;
+    spawnInterval = 60;
+    gravity = 2.2;
+    score = 0;
+    frames = 0;
+    alive = true;
+    player.x = W/2;
+    scoreEl.textContent = `Score: ${score} • High: ${high}`;
+  }
+
+  function spawnObstacle(){
+    const w = 22 + Math.random()*50;
+    obstacles.push({
+      x: Math.random()*(W-w),
+      y: -40,
+      w, h: w,
+      speed: gravity + Math.random()*1.5 + frames/2000
+    });
+  }
+
+  function rectColl(p,o){
+    return p.x - p.w/2 < o.x + o.w &&
+           p.x + p.w/2 > o.x &&
+           p.y - p.h/2 < o.y + o.h &&
+           p.y + p.h/2 > o.y;
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+
+    const g = ctx.createRadialGradient(W/2,0,60,W/2,H/2,H);
+    g.addColorStop(0,'#0d1b2a');
+    g.addColorStop(1,'#000814');
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,W,H);
+
+    obstacles.forEach(o => {
+      ctx.save();
+      ctx.translate(o.x+o.w/2, o.y+o.h/2);
+      ctx.rotate(Math.sin((frames + o.x)*0.02) * 0.08);
+      ctx.fillStyle = '#ffb703';
+      roundRect(ctx, -o.w/2, -o.h/2, o.w, o.h, 6);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.fillStyle = '#4ade80';
+    roundRect(ctx, -player.w/2, -player.h/2, player.w, player.h, 10);
+    ctx.fill();
+    ctx.fillStyle = '#064e3b';
+    ctx.font = '18px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('∂',0,0);
+    ctx.restore();
+
+    if(!alive){
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(0,0,W,H);
+      ctx.fillStyle = '#fff';
+      ctx.font = '28px Inter';
+      ctx.textAlign = 'center';
+      ctx.fillText('Game Over', W/2, H/2 - 10);
+      ctx.font = '18px Inter';
+      ctx.fillText(`Score: ${score}`, W/2, H/2 + 20);
+    }
+  }
+
+  function roundRect(ctx,x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
+  }
+
+  function update(){
+    frames++;
+
+    if(alive){
+      let mv = 0;
+      if(keys['arrowleft']||keys['a']) mv = -1;
+      if(keys['arrowright']||keys['d']) mv = 1;
+
+      player.x += mv * player.speed;
+      player.x = Math.max(player.w/2, Math.min(W - player.w/2, player.x));
+
+      spawnTimer++;
+      if(spawnTimer >= spawnInterval){
+        spawnTimer = 0;
+        spawnInterval = Math.max(18, 50 - Math.floor(frames/450));
+        spawnObstacle();
+      }
+
+      for(let i=obstacles.length-1; i>=0; i--){
+        const o = obstacles[i];
+        o.y += o.speed;
+
+        if(rectColl(player,o)){
+          alive = false;
+          playCollision();
+
+          // Send final score to main leaderboard
+window.parent.postMessage(
+  { type: "GAME_SCORE", value: score, game: "Dodge Ball" },
+  "*"
+);
+
+          if(score > high){
+            high = score;
+            localStorage.setItem('dodge_high', high);
+          }
+        }
+
+        if(o.y > H+40){
+          obstacles.splice(i,1);
+          score++;
+          playScoreTick();
+          if(score % 5 === 0) gravity += 0.15;
+        }
+      }
+    }
+
+    draw();
+    scoreEl.textContent = `Score: ${score} • High: ${high}`;
+    requestAnimationFrame(update);
+  }
+
+  // prepare audio unlock handlers, then start
+  ensureAudioContext();
+  unlockAudioOnGesture();
+
+  // initial fade-in
+  canvas.style.opacity = 0;
+  setTimeout(() => { canvas.style.transition = 'opacity 420ms ease'; canvas.style.opacity = 1; }, 120);
+
+  reset();
+  update();
+
+})();
+</script>
+</body>
+</html>

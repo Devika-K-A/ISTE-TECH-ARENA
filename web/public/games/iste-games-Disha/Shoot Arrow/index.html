@@ -1,0 +1,491 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Archery Duel – Human vs AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+
+<style>
+    /* --- CLEAN DARK ARCADE STYLING FIX --- */
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: "Inter", sans-serif;
+  overflow: hidden;
+}
+
+.layout {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 25px;
+}
+
+.canvas-wrap {
+  padding: 0;
+  margin: 0;
+}
+
+#game {
+  width: 740px;
+  height: 420px;
+  border-radius: 12px;
+  background: radial-gradient(circle at top, #0d1b2a, #000814 70%);
+  box-shadow: 0 0 20px rgba(0,255,255,.15);
+}
+
+/* ---- SIDEBAR FIX ---- */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px;
+  width: 210px;
+  background: rgba(255,255,255,0.05);
+  border-radius: 12px;
+  backdrop-filter: blur(6px);
+}
+
+/* Remove white panels */
+
+.panel {
+  background: rgba(255,255,255,0.08);
+  border-radius: 10px;
+  padding: 12px;
+  border: 1px solid rgba(255,255,255,0.15);
+  box-shadow: none;
+  color: #fff;
+}
+
+/* Buttons arcade style */
+
+button {
+  width: 100%;
+  padding: 10px 16px;
+  background: #0ea5e9;
+  border: none;
+  border-radius: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  color: white;
+  transition: .15s;
+}
+
+button:hover {
+  background: #38bdf8;
+  transform: translateY(-3px);
+}
+
+button:active {
+  transform: scale(.95);
+}
+
+/* Score + Status Styles */
+
+.score b { color: #38ef7d; font-size: 18px; font-weight: bold; }
+.status { 
+  margin-top: 6px; 
+  font-size: 15px; 
+  color: #00eaff; 
+  text-shadow: 0 0 6px rgba(0,255,255,0.4);
+}
+
+.small { 
+  color: #9ca3af; 
+  font-size: 12px; 
+  line-height: 1.4;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="layout">
+    <div class="canvas-wrap">
+        <canvas id="game" width="740" height="420"></canvas>
+    </div>
+
+    <div class="sidebar">
+        <div class="panel">
+            <div class="score">You: <b id="pScore">0</b></div>
+            <div class="score">AI: <b id="aiScore">0</b></div>
+            <div class="status" id="statusText">Your turn</div>
+        </div>
+
+        <div class="panel">
+            <button id="shootBtn">Shoot</button>
+            <button id="restartBtn">Restart</button>
+            <div class="small">
+                Controls:<br>
+                Angle = A / D<br>
+                Power = W / S<br>
+                Wind affects arrow<br><br>
+                First to 3 hits wins!
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const W = canvas.width;
+    const H = canvas.height;
+
+    let angle = -45;   // player bow angle
+    let power = 18;    // shot strength
+    let wind = 0;      // wind force (horizontal accel)
+    let turn = "player"; // 'player' or 'ai'
+    let arrow = null;
+    let pScore = 0;
+    let aiScore = 0;
+    let gameOver = false;
+    let winnerText = "";
+
+    const pScoreEl = document.getElementById("pScore");
+    const aiScoreEl = document.getElementById("aiScore");
+    const statusText = document.getElementById("statusText");
+    const shootBtn = document.getElementById("shootBtn");
+    const restartBtn = document.getElementById("restartBtn");
+
+    // AI aiming params
+    let aiAngle = -45;
+    let aiPower = 18;
+
+    // --- ROUND RESET (who starts this round) ---
+    function resetRound(startTurn = "player") {
+        arrow = null;
+        // wind between -0.3 and 0.3
+        wind = (Math.random() * 0.6 - 0.3);
+        turn = startTurn;
+        angle = -45;
+        power = 18;
+
+        if (turn === "player") {
+            statusText.textContent = "Your turn";
+        } else {
+            statusText.textContent = "AI aiming…";
+            setTimeout(aiTurn, 700);
+        }
+        draw();
+    }
+
+    restartBtn.onclick = () => {
+        pScore = 0;
+        aiScore = 0;
+        pScoreEl.textContent = pScore;
+        aiScoreEl.textContent = aiScore;
+        gameOver = false;
+        winnerText = "";
+        resetRound("player");
+    };
+
+    // PLAYER CONTROLS ------------------------------------------------
+    window.addEventListener("keydown", (e) => {
+        if (turn !== "player" || arrow || gameOver) return;
+
+        const key = e.key.toLowerCase();
+        if (key === "a") angle -= 2;
+        if (key === "d") angle += 2;
+        if (key === "w") power += 1;
+        if (key === "s") power -= 1;
+
+        if (power < 10) power = 10;
+        if (power > 26) power = 26;
+
+        draw();
+    });
+
+    shootBtn.onclick = () => {
+        if (turn !== "player" || arrow || gameOver) return;
+        shootArrow(true);
+    };
+
+    // SHOOT SYSTEM ---------------------------------------------------
+
+    function shootArrow(isPlayer) {
+        const baseX = isPlayer ? 80 : W - 80;
+        const baseY = H - 120;
+
+        let a = (isPlayer ? angle : aiAngle) * Math.PI / 180;
+        let p = isPlayer ? power : aiPower;
+
+        arrow = {
+            x: baseX,
+            y: baseY,
+            vx: Math.cos(a) * p * (isPlayer ? 1 : -1),
+            vy: Math.sin(a) * p,
+            isPlayer
+        };
+
+        if (isPlayer) {
+            statusText.textContent = "You shot!";
+        } else {
+            statusText.textContent = "AI shot!";
+        }
+    }
+
+    // AI LOGIC -------------------------------------------------------
+    // Simulate many shots and choose one that passes close to target.
+    function findBestAIShot() {
+        const startX = W - 80;
+        const startY = H - 120;
+        const targetX = 60;
+        const targetY = H - 140;
+        const targetRadius = 22;
+
+        const g = 0.4;           // same gravity as in update()
+        const maxSteps = 220;    // max frames to simulate
+        const hitThreshold = targetRadius;  // consider as hit if <= this
+        let best = null;
+
+        // Search angle and power grid
+        for (let ang = -70; ang <= -20; ang += 2) {
+            for (let pow = 14; pow <= 26; pow += 1) {
+                // initial velocity for AI (shoots to the left)
+                let aRad = ang * Math.PI / 180;
+                let vx = Math.cos(aRad) * pow * -1;
+                let vy = Math.sin(aRad) * pow;
+
+                let x = startX;
+                let y = startY;
+                let closestDist = Infinity;
+
+                for (let step = 0; step < maxSteps; step++) {
+                    x += vx;
+                    y += vy;
+                    vx += wind;
+                    vy += g;
+
+                    const dx = x - targetX;
+                    const dy = y - targetY;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist < closestDist) closestDist = dist;
+
+                    if (dist <= hitThreshold) {
+                        // near-perfect shot, return immediately
+                        return { angle: ang, power: pow, dist: dist };
+                    }
+
+                    // stop if too far off screen
+                    if (x < -50 || x > W + 50 || y > H + 50) break;
+                }
+
+                if (!best || closestDist < best.dist) {
+                    best = { angle: ang, power: pow, dist: closestDist };
+                }
+            }
+        }
+        return best;
+    }
+
+    function aiTurn() {
+        if (gameOver) return;
+        if (turn !== "ai" || arrow) return;
+
+        statusText.textContent = "AI aiming…";
+
+        // let AI search for a good shot based on current wind
+        const shot = findBestAIShot();
+        if (shot) {
+            // tiny randomness so it's not 100% perfect
+            aiAngle = shot.angle + (Math.random() * 4 - 2);
+            aiPower = shot.power + (Math.random() * 1.5 - 0.75);
+        } else {
+            // fallback random if somehow nothing found
+            aiAngle = -45 + (Math.random()*18 - 9);
+            aiPower = 18 + (Math.random()*4 - 2);
+        }
+
+        setTimeout(() => {
+            if (gameOver || turn !== "ai" || arrow) return;
+            statusText.textContent = "AI shooting…";
+            shootArrow(false);
+        }, 700);
+    }
+
+    // DRAWING -------------------------------------------------------
+
+    function drawArcher(x, y, isPlayer) {
+        ctx.fillStyle = isPlayer ? "#38bdf8" : "#f97316";
+        ctx.fillRect(x - 10, y - 40, 20, 40);
+
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 4;
+
+        ctx.beginPath();
+        ctx.moveTo(x, y - 30);
+        const a = (isPlayer ? angle : aiAngle) * Math.PI / 180;
+        ctx.lineTo(
+            x + Math.cos(a) * 40 * (isPlayer ? 1 : -1),
+            y - 30 + Math.sin(a) * 40
+        );
+        ctx.stroke();
+    }
+
+    function drawArrow(a) {
+        ctx.strokeStyle = a.isPlayer ? "#f87171" : "#facc15";
+        ctx.lineWidth = 3;
+
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(a.x - a.vx * 0.4, a.y - a.vy * 0.4);
+        ctx.stroke();
+    }
+
+    function drawTargets() {
+        // player target (right side)
+        ctx.fillStyle = "#dc2626";
+        ctx.beginPath();
+        ctx.arc(W - 60, H - 140, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        // AI target (left side)
+        ctx.fillStyle = "#eab308";
+        ctx.beginPath();
+        ctx.arc(60, H - 140, 22, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, W, H);
+
+        // background floor
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(0, H - 100, W, 100);
+
+        drawTargets();
+        drawArcher(80, H - 80, true);
+        drawArcher(W - 80, H - 80, false);
+
+        // wind indicator
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "14px Inter";
+        ctx.fillText(`Wind: ${wind.toFixed(2)}`, W / 2 - 40, 30);
+
+        // Draw arrow if active
+        if (arrow) drawArrow(arrow);
+
+        if (gameOver) {
+            ctx.fillStyle = "rgba(0,0,0,0.55)";
+            ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#fff";
+            ctx.font = "30px Inter";
+            ctx.textAlign = "center";
+            ctx.fillText(winnerText, W / 2, H / 2);
+        }
+    }
+
+    // UPDATE LOOP ---------------------------------------------------
+
+    function update() {
+        if (arrow && !gameOver) {
+            arrow.x += arrow.vx;
+            arrow.y += arrow.vy;
+            arrow.vx += wind;
+            arrow.vy += 0.4;
+
+            let hit = false;
+            let shooter = arrow.isPlayer ? "player" : "ai";
+
+            // hit detection
+            if (arrow.isPlayer) {
+                if (Math.hypot(arrow.x - (W - 60), arrow.y - (H - 140)) < 22) {
+                    pScore++;
+                    pScoreEl.textContent = pScore;
+                    hit = true;
+                    roundOver(true, "player");
+                }
+            } else {
+                if (Math.hypot(arrow.x - 60, arrow.y - (H - 140)) < 22) {
+                    aiScore++;
+                    aiScoreEl.textContent = aiScore;
+                    hit = true;
+                    roundOver(true, "ai");
+                }
+            }
+
+            // off screen (miss)
+            if (!hit && (arrow.x < -50 || arrow.x > W + 50 || arrow.y > H + 50)) {
+                roundOver(false, shooter);
+            }
+        }
+
+        draw();
+        requestAnimationFrame(update);
+    }
+
+    // ROUND / GAME END LOGIC ----------------------------------------
+
+    function roundOver(hit, lastShooter) {
+        arrow = null;
+
+        if (hit && lastShooter === "player") {
+            statusText.textContent = "You hit!";
+        } else if (hit && lastShooter === "ai") {
+            statusText.textContent = "AI hit!";
+        } else {
+            statusText.textContent = "Miss!";
+        }
+
+        // Check for game win
+        // Check for game win
+if (pScore >= 3) {
+  gameOver = true;
+  winnerText = "You win the duel! 🏆";
+
+  // 📌 Send score to main app
+  window.parent.postMessage(
+    {
+      type: "GAME_SCORE",
+      value: pScore * 10   // You can scale score, or replace with pScore
+    },
+    "*"
+  );
+
+  return;
+}
+
+if (aiScore >= 3) {
+  gameOver = true;
+  winnerText = "AI wins the duel 😈";
+
+  // 📌 Still send score (0 if user loses)
+  window.parent.postMessage(
+    {
+      type: "GAME_SCORE",
+      value: pScore * 10
+    },
+    "*"
+  );
+
+  return;
+}
+
+
+        // Next round: switch starting player
+        const nextTurn = lastShooter === "player" ? "ai" : "player";
+
+        setTimeout(() => {
+            resetRound(nextTurn);
+        }, 1000);
+    }
+
+    // START ---------------------------------------------------------
+    resetRound("player");
+    update();
+})();
+</script>
+
+</body>
+</html>

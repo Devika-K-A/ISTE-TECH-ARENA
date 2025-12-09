@@ -1,0 +1,545 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Car Racing – Curvy Track vs AI</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+
+  <style>
+    html, body {
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  background: #000; /* arcade dark mode */
+  font-family: "Inter", sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+
+
+    .layout {
+  display: flex;
+  gap: 30px;
+  align-items: center;
+  justify-content: center;
+}
+
+
+    .canvas-wrap {
+      padding: 8px;
+      border-radius: 16px;
+      background: rgba(15,23,42,0.06);
+      box-shadow: 0 12px 32px rgba(15,23,42,0.35);
+    }
+
+    #game {
+      width: 720px;
+      height: 420px;
+      border-radius: 12px;
+      background: #0f172a;
+      display: block;
+      image-rendering: pixelated;
+    }
+
+  .sidebar {
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+
+
+    .panel {
+  width: 220px;
+  background: rgba(15,23,42,0.35);
+  border-radius: 12px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255,255,255,0.1);
+  font-size: 14px;
+  color: #e5e7eb;
+  backdrop-filter: blur(6px);
+}
+
+
+button {
+  background: #0ea5e9;
+  color: #fff;
+  border: none;
+  box-shadow: 0 0 12px rgba(14,165,233,0.6);
+}
+button:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 0 18px rgba(14,165,233,0.9);
+}
+
+
+    .panel-title {
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      font-size: 14px;
+    }
+
+    .status {
+      margin-top: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #0369a1;
+      min-height: 22px;
+    }
+
+   button {
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: none;
+  background: #0ea5e9;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s;
+  color: white;
+  box-shadow: 0 0 12px rgba(14,165,233,0.5);
+}
+button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 18px rgba(14,165,233,0.9);
+}
+button:active {
+  transform: scale(0.96);
+}
+
+
+    .small {
+      font-size: 12px;
+      color: #6b7280;
+      line-height: 1.4;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+
+<body>
+<div class="layout">
+  <div class="canvas-wrap">
+    <canvas id="game" width="720" height="420"></canvas>
+  </div>
+
+  <div class="sidebar">
+    <div class="panel">
+      <div class="panel-title">Race Status</div>
+      <div class="row"><span>Your progress</span><span id="pProg">0%</span></div>
+      <div class="row"><span>AI progress</span><span id="aiProg">0%</span></div>
+      <div class="row"><span>Best time</span><span id="bestTime">–</span></div>
+      <div class="status" id="statusText">W = accelerate, S = brake, A/D = steer</div>
+    </div>
+
+    <div class="panel">
+      <button id="restartBtn">Restart Race</button>
+      <div class="small">
+        Controls:<br>
+        • W = accelerate<br>
+        • S = brake / reverse<br>
+        • A / D = steer<br><br>
+        Stay on the dark road – grass slows you down.<br>
+        Follow the curvy path, first to the finish wins!
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const pProgEl = document.getElementById("pProg");
+  const aiProgEl = document.getElementById("aiProg");
+  const bestTimeEl = document.getElementById("bestTime");
+  const statusText = document.getElementById("statusText");
+  const restartBtn = document.getElementById("restartBtn");
+
+  const ROAD_WIDTH = 90; // thickness of road
+  const HALF_ROAD = ROAD_WIDTH / 2;
+
+  // Curvy center-line waypoints (S-shaped path)
+  const waypoints = [
+    {x: 80,  y: 320},
+    {x: 200, y: 260},
+    {x: 340, y: 310},
+    {x: 480, y: 200},
+    {x: 600, y: 150},
+    {x: 680, y: 220}
+  ];
+
+  // Precompute segment lengths and cumulative distance
+  const segLengths = [];
+  const cumLengths = [0];
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const dx = waypoints[i+1].x - waypoints[i].x;
+    const dy = waypoints[i+1].y - waypoints[i].y;
+    const len = Math.sqrt(dx*dx + dy*dy);
+    segLengths.push(len);
+    cumLengths.push(cumLengths[cumLengths.length - 1] + len);
+  }
+  const totalTrackLength = cumLengths[cumLengths.length - 1];
+
+  const START_POS = waypoints[0];
+  const FINISH_POS = waypoints[waypoints.length - 1];
+  const FINISH_THRESHOLD = 25; // distance to finish to count as finish
+
+  function createCar(isPlayer) {
+    // Start slightly up/down from center-line so they aren't overlapping
+    const offsetY = isPlayer ? -10 : 10;
+    const initialDir = Math.atan2(
+      waypoints[1].x - waypoints[0].x,
+      -(waypoints[1].y - waypoints[0].y)
+    ); // same logic as y inverted
+
+    return {
+      x: START_POS.x,
+      y: START_POS.y + offsetY,
+      angle: initialDir,
+      speed: 0,
+      maxSpeed: 4.2,
+      acc: 0.16,
+      brakeAcc: 0.22,
+      friction: 0.05,
+      turnSpeed: 0.055,
+      width: 22,
+      height: 36,
+      finished: false,
+      finishTime: null,
+      progressDist: 0,
+      isPlayer,
+      aiWpIndex: 1 // AI starts moving towards second waypoint
+    };
+  }
+
+  let player = createCar(true);
+  let ai = createCar(false);
+
+  let raceOver = false;
+  let raceStartTime = performance.now();
+  let bestTime = null;
+
+  const keys = {};
+  window.addEventListener("keydown", e => {
+    keys[e.key.toLowerCase()] = true;
+  });
+  window.addEventListener("keyup", e => {
+    keys[e.key.toLowerCase()] = false;
+  });
+
+  restartBtn.addEventListener("click", () => {
+    player = createCar(true);
+    ai = createCar(false);
+    raceOver = false;
+    raceStartTime = performance.now();
+    statusText.textContent = "New race! Press W to accelerate";
+    updateProgressTexts();
+  });
+
+  function normalizeAngle(a) {
+    while (a > Math.PI) a -= 2*Math.PI;
+    while (a < -Math.PI) a += 2*Math.PI;
+    return a;
+  }
+
+  // Distance from point (px,py) to segment AB
+  function distToSegment(px, py, ax, ay, bx, by) {
+    const vx = bx - ax;
+    const vy = by - ay;
+    const wx = px - ax;
+    const wy = py - ay;
+
+    const lenSq = vx*vx + vy*vy;
+    if (lenSq === 0) {
+      const dx = px - ax;
+      const dy = py - ay;
+      return {dist: Math.sqrt(dx*dx + dy*dy), t: 0};
+    }
+    let t = (wx*vx + wy*vy) / lenSq;
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    const projX = ax + t*vx;
+    const projY = ay + t*vy;
+    const dx = px - projX;
+    const dy = py - projY;
+    return {dist: Math.sqrt(dx*dx + dy*dy), t};
+  }
+
+  // Check if car is on road based on distance to center polyline
+  function isOnRoad(x, y) {
+    let minDist = Infinity;
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      const a = waypoints[i];
+      const b = waypoints[i+1];
+      const res = distToSegment(x, y, a.x, a.y, b.x, b.y);
+      if (res.dist < minDist) {
+        minDist = res.dist;
+      }
+    }
+    return minDist <= HALF_ROAD + 6;
+  }
+
+  // Compute approximate distance along track for a point
+  function projectOnTrack(x, y) {
+    let bestSeg = 0;
+    let bestDist = Infinity;
+    let bestT = 0;
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      const a = waypoints[i];
+      const b = waypoints[i+1];
+      const res = distToSegment(x, y, a.x, a.y, b.x, b.y);
+      if (res.dist < bestDist) {
+        bestDist = res.dist;
+        bestSeg = i;
+        bestT = res.t;
+      }
+    }
+    const segDist = segLengths[bestSeg] * bestT;
+    return cumLengths[bestSeg] + segDist;
+  }
+
+  function updatePlayer() {
+    if (raceOver || player.finished) return;
+
+    const w = keys["w"];
+    const s = keys["s"];
+    const a = keys["a"];
+    const d = keys["d"];
+
+    if (w) {
+      player.speed += player.acc;
+    } else if (s) {
+      player.speed -= player.brakeAcc;
+    } else {
+      if (player.speed > 0) player.speed -= player.friction;
+      else if (player.speed < 0) player.speed += player.friction;
+      if (Math.abs(player.speed) < 0.02) player.speed = 0;
+    }
+
+    if (player.speed > player.maxSpeed) player.speed = player.maxSpeed;
+    if (player.speed < -2.5) player.speed = -2.5;
+
+    if (player.speed !== 0) {
+      const turnFactor = player.speed / player.maxSpeed;
+      if (a) player.angle -= player.turnSpeed * turnFactor;
+      if (d) player.angle += player.turnSpeed * turnFactor;
+    }
+
+    player.x += Math.sin(player.angle) * player.speed;
+    player.y -= Math.cos(player.angle) * player.speed;
+
+    if (!isOnRoad(player.x, player.y)) {
+      player.speed *= 0.9;
+    }
+
+    player.progressDist = projectOnTrack(player.x, player.y);
+
+    const dxF = player.x - FINISH_POS.x;
+    const dyF = player.y - FINISH_POS.y;
+    if (!player.finished && Math.sqrt(dxF*dxF + dyF*dyF) < FINISH_THRESHOLD) {
+      player.finished = true;
+      player.finishTime = (performance.now() - raceStartTime) / 1000;
+      onFinish(player);
+    }
+  }
+
+  function updateAI() {
+    if (raceOver || ai.finished) return;
+
+    const target = waypoints[ai.aiWpIndex];
+    const dx = target.x - ai.x;
+    const dy = target.y - ai.y;
+    const targetAngle = Math.atan2(dx, -dy);
+    let angleDiff = normalizeAngle(targetAngle - ai.angle);
+    const maxTurn = ai.turnSpeed * 0.9;
+    if (angleDiff > maxTurn) angleDiff = maxTurn;
+    if (angleDiff < -maxTurn) angleDiff = -maxTurn;
+    ai.angle += angleDiff;
+
+    let desiredSpeed = ai.maxSpeed * 0.95;
+    const remainingDist = totalTrackLength - projectOnTrack(ai.x, ai.y);
+    if (remainingDist < 120) desiredSpeed = 3.0;
+
+    if (ai.speed < desiredSpeed) ai.speed += ai.acc * 0.9;
+    else ai.speed -= ai.brakeAcc * 0.15;
+
+    if (ai.speed > ai.maxSpeed) ai.speed = ai.maxSpeed;
+    if (ai.speed < 0) ai.speed = 0;
+
+    ai.x += Math.sin(ai.angle) * ai.speed;
+    ai.y -= Math.cos(ai.angle) * ai.speed;
+
+    if (!isOnRoad(ai.x, ai.y)) {
+      ai.speed *= 0.9;
+    }
+
+    ai.progressDist = projectOnTrack(ai.x, ai.y);
+
+    const dxF = ai.x - FINISH_POS.x;
+    const dyF = ai.y - FINISH_POS.y;
+    if (!ai.finished && Math.sqrt(dxF*dxF + dyF*dyF) < FINISH_THRESHOLD) {
+      ai.finished = true;
+      ai.finishTime = (performance.now() - raceStartTime) / 1000;
+      onFinish(ai);
+    }
+
+    // advance waypoint when near current
+    if (Math.sqrt(dx*dx + dy*dy) < 40 && ai.aiWpIndex < waypoints.length - 1) {
+      ai.aiWpIndex++;
+    }
+  }
+
+  function onFinish(car) {
+    if (raceOver) return;
+    raceOver = true;
+    const time = car.finishTime.toFixed(2);
+
+    if (car.isPlayer) {
+      statusText.textContent = `You win! Time: ${time}s`;
+      if (bestTime === null || time < bestTime) {
+        bestTime = time;
+      }
+    } else {
+      statusText.textContent = `AI wins! Your time: ${
+        player.finished ? player.finishTime.toFixed(2) + "s" : "–"
+      }`;
+    }
+    bestTimeEl.textContent = bestTime ? `${bestTime}s` : "–";
+  }
+
+  // DRAWING --------------------------------------------------------
+  function drawTrack() {
+    const grad = ctx.createLinearGradient(0,0,0,H);
+    grad.addColorStop(0,"#15803d");
+    grad.addColorStop(1,"#065f46");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0,0,W,H);
+
+    ctx.lineCap = "round";
+
+    // Road fill (thick stroke)
+    ctx.strokeStyle = "#1f2937";
+    ctx.lineWidth = ROAD_WIDTH;
+    ctx.beginPath();
+    ctx.moveTo(waypoints[0].x, waypoints[0].y);
+    for (let i = 1; i < waypoints.length; i++) {
+      ctx.lineTo(waypoints[i].x, waypoints[i].y);
+    }
+    ctx.stroke();
+
+    // Road edges (slightly thinner light stroke)
+    ctx.strokeStyle = "#9ca3af";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(waypoints[0].x, waypoints[0].y);
+    for (let i = 1; i < waypoints.length; i++) {
+      ctx.lineTo(waypoints[i].x, waypoints[i].y);
+    }
+    ctx.stroke();
+
+    // Simple center dashed line
+    ctx.setLineDash([14, 10]);
+    ctx.strokeStyle = "#e5e7eb";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(waypoints[0].x, waypoints[0].y);
+    for (let i = 1; i < waypoints.length; i++) {
+      ctx.lineTo(waypoints[i].x, waypoints[i].y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Start line (perpendicular at first segment)
+    drawPerpLine(waypoints[0], waypoints[1], 12, true);
+
+    // Finish line (perpendicular at last segment)
+    drawPerpLine(
+      waypoints[waypoints.length - 1],
+      waypoints[waypoints.length - 2],
+      12,
+      false
+    );
+  }
+
+  function drawPerpLine(p, next, length, isStart) {
+    const dx = next.x - p.x;
+    const dy = next.y - p.y;
+    const l = Math.sqrt(dx*dx + dy*dy) || 1;
+    const nx = -dy / l;
+    const ny = dx / l;
+
+    ctx.fillStyle = "#e5e7eb";
+    for (let i = -2; i <= 2; i++) {
+      const t = i * length;
+      const x1 = p.x + nx * t;
+      const y1 = p.y + ny * t;
+      ctx.fillRect(x1 - 3, y1 - 3, 6, 6);
+    }
+  }
+
+  function drawCar(car) {
+    ctx.save();
+    ctx.translate(car.x, car.y);
+    ctx.rotate(car.angle);
+    ctx.fillStyle = car.isPlayer ? "#38bdf8" : "#f97316";
+    ctx.fillRect(-car.width/2, -car.height/2, car.width, car.height);
+
+    ctx.fillStyle = "#e5e7eb";
+    ctx.fillRect(-car.width/2+3, -car.height/2+3, car.width-6, 8);
+
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(-car.width/2+3, car.height/2-5, 4, 4);
+    ctx.fillRect(car.width/2-7, car.height/2-5, 4, 4);
+
+    ctx.restore();
+  }
+
+  function updateProgressTexts() {
+    const pProg = Math.max(0, Math.min(1, player.progressDist / totalTrackLength));
+    const aiProg = Math.max(0, Math.min(1, ai.progressDist / totalTrackLength));
+    pProgEl.textContent = `${Math.round(pProg * 100)}%`;
+    aiProgEl.textContent = `${Math.round(aiProg * 100)}%`;
+  }
+
+  function draw() {
+    drawTrack();
+    drawCar(player);
+    drawCar(ai);
+  }
+
+  // MAIN LOOP ------------------------------------------------------
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = (now - lastTime) / 16.67;
+    lastTime = now;
+
+    updatePlayer();
+    updateAI();
+    updateProgressTexts();
+    draw();
+
+    requestAnimationFrame(loop);
+  }
+
+  // START
+  drawTrack();
+  drawCar(player);
+  drawCar(ai);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
